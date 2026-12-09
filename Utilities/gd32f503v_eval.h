@@ -46,7 +46,7 @@ typedef enum
 {
     LED1 = 0,
     LED2 = 1,
-    LED3 = 2
+    RS485_DE = 2
 } led_typedef_enum;
 
 typedef enum 
@@ -65,17 +65,17 @@ typedef enum
 /* eval board low layer led */
 #define LEDn                             3U
 
-#define LED1_PIN                         GPIO_PIN_7
-#define LED1_GPIO_PORT                   GPIOC
-#define LED1_GPIO_CLK                    RCU_GPIOC
+#define LED1_PIN                         GPIO_PIN_3
+#define LED1_GPIO_PORT                   GPIOB
+#define LED1_GPIO_CLK                    RCU_GPIOB
 
-#define LED2_PIN                         GPIO_PIN_8
-#define LED2_GPIO_PORT                   GPIOC
-#define LED2_GPIO_CLK                    RCU_GPIOC
+#define LED2_PIN                         GPIO_PIN_6
+#define LED2_GPIO_PORT                   GPIOB
+#define LED2_GPIO_CLK                    RCU_GPIOB
 
-#define LED3_PIN                         GPIO_PIN_9
-#define LED3_GPIO_PORT                   GPIOC
-#define LED3_GPIO_CLK                    RCU_GPIOC
+#define RS485_DE_PIN                     GPIO_PIN_11
+#define RS485_DE_GPIO_PORT               GPIOA
+#define RS485_DE_GPIO_CLK                RCU_GPIOA
 
 #define COMn                             1U
 

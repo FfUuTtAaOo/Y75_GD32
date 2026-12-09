@@ -82,15 +82,14 @@ int main(void)
 #ifdef __FIRMWARE_VERSION_DEFINE
     uint32_t fw_ver = 0;
 #endif
+    uint16_t rx_len;
+    static uint8_t rx_frame[USART_RX_BUF_SIZE];
 
     /* configure systick */
     systick_config();
     /* initialize the LEDs, USART and key */
-    gd_eval_led_init(LED1); 
-    gd_eval_led_init(LED2); 
-    gd_eval_led_init(LED3);
-    gd_eval_com_init(EVAL_COM0);
-    gd_eval_key_init(KEY_WAKEUP, KEY_MODE_GPIO);
+    gpio_init();
+    usart_init();
 
 #ifdef __FIRMWARE_VERSION_DEFINE
     fw_ver = gd32f50x_firmware_version_get();
@@ -105,14 +104,10 @@ int main(void)
     printf("\r\nCK_APB2 is %d", rcu_clock_freq_get(CK_APB2));
 
     while (1){
-        if(RESET == gd_eval_key_state_get(KEY_WAKEUP)) {
-            delay_1ms(100);
-            /* check whether the button is pressed */
-            if(RESET == gd_eval_key_state_get(KEY_WAKEUP)) {
-                gd_eval_led_toggle(LED3);
-            }
-            while(RESET == gpio_input_bit_get(WAKEUP_KEY_GPIO_PORT, WAKEUP_KEY_PIN)){
-            }
+        /* 每收到一帧（空闲或满 256 字节）取出来处理，示例：原样回显 */
+        rx_len = usart_rx_read(rx_frame, sizeof(rx_frame));
+        if(0U != rx_len){
+            usart_send_bytes(rx_frame, rx_len);
         }
     }
 }

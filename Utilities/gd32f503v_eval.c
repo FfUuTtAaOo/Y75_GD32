@@ -33,19 +33,19 @@ OF SUCH DAMAGE.
 */
 
 #include "gd32f503v_eval.h"
+#include "usart.h"
 #include <stdio.h>
 
 /* private variables */
-static uint32_t GPIO_PORT[LEDn] = {LED1_GPIO_PORT, LED2_GPIO_PORT, LED3_GPIO_PORT};
-static uint32_t GPIO_PIN[LEDn] = {LED1_PIN, LED2_PIN, LED3_PIN};
+static uint32_t GPIO_PORT[LEDn] = {LED1_GPIO_PORT, LED2_GPIO_PORT, RS485_DE_GPIO_PORT};
+static uint32_t GPIO_PIN[LEDn] = {LED1_PIN, LED2_PIN, RS485_DE_PIN};
+static rcu_periph_enum GPIO_CLK[LEDn] = {LED1_GPIO_CLK, LED2_GPIO_CLK, RS485_DE_GPIO_CLK};
 
 static rcu_periph_enum COM_CLK[COMn] = {EVAL_COM0_CLK};
 static uint32_t COM_TX_PIN[COMn] = {EVAL_COM0_TX_PIN};
 static uint32_t COM_RX_PIN[COMn] = {EVAL_COM0_RX_PIN};
 static uint32_t COM_GPIO_PORT[COMn] = {EVAL_COM0_GPIO_PORT};
 static rcu_periph_enum COM_GPIO_CLK[COMn] = {EVAL_COM0_GPIO_CLK};
-
-static rcu_periph_enum GPIO_CLK[LEDn] = {LED1_GPIO_CLK, LED2_GPIO_CLK, LED3_GPIO_CLK};
 
 static uint32_t KEY_PORT[KEYn] = {WAKEUP_KEY_GPIO_PORT, TAMPER_KEY_GPIO_PORT, USER_KEY_GPIO_PORT};
 static uint32_t KEY_PIN[KEYn] = {WAKEUP_KEY_PIN, TAMPER_KEY_PIN, USER_KEY_PIN};
@@ -216,16 +216,14 @@ void gd_eval_com_init(uint32_t com)
 /* retarget the C library printf function to the USART, in GCC environment */
 int __io_putchar(int ch)
 {
-    usart_data_transmit(EVAL_COM0, (uint8_t) ch);
-    while(RESET == usart_flag_get(EVAL_COM0, USART_FLAG_TBE));
+    usart_send_byte((uint8_t) ch);   /* 内部处理 RS485 收发方向切换 */
     return ch;
 }
 #else
 /* retarget the C library printf function to the USART */
 int fputc(int ch, FILE *f)
 {
-    usart_data_transmit(EVAL_COM0, (uint8_t)ch);
-    while(RESET == usart_flag_get(EVAL_COM0, USART_FLAG_TBE));
+    usart_send_byte((uint8_t)ch);   /* 内部处理 RS485 收发方向切换 */
 
     return ch;
 }

@@ -157,6 +157,38 @@ void PendSV_Handler(void)
 */
 void SysTick_Handler(void)
 {
-    led_spark();
     delay_decrement();
+}
+
+/*!
+    \brief      this function handles USART0 interrupt
+                idle line detected: one frame reception finished
+    \param[in]  none
+    \param[out] none
+    \retval     none
+*/
+void USART0_IRQHandler(void)
+{
+    if(RESET != usart_interrupt_flag_get(USART0, USART_INT_FLAG_IDLE)) {
+        /* GD32F50x: IDLEF/ORERR 只能通过"先读 STAT0，再读 DATA"清除 */
+        (void)USART_STAT0(USART0);
+        (void)usart_data_receive(USART0);
+
+        /* save frame length and reload DMA for the next frame */
+        usart_rx_dma_restart();
+    }
+}
+
+/*!
+    \brief      this function handles DMA0_Channel4_IRQHandler interrupt
+                (USART0 RX: 256 bytes received without an idle line)
+    \param[in]  none
+    \param[out] none
+    \retval     none
+*/
+void DMA0_Channel4_IRQHandler(void)
+{
+    if(RESET != dma_interrupt_flag_get(DMA0, DMA_CH4, DMA_INT_FLAG_FTF)) {
+        usart_rx_dma_restart();
+    }
 }

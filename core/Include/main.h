@@ -35,6 +35,9 @@ OF SUCH DAMAGE.
 #ifndef MAIN_H
 #define MAIN_H
 
+#include "gpio.h"
+#include "usart.h"
+
 /* led spark function */
 void led_spark(void);
 
