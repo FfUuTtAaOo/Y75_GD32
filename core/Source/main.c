@@ -37,6 +37,9 @@ OF SUCH DAMAGE.
 #include <stdio.h>
 #include "main.h"
 #include "gd32f503v_eval.h"
+#include "spi.h"
+#include "i2c.h"
+#include "at24c04.h"
 
 /*!
     \brief      toggle the led every 500ms
@@ -90,6 +93,8 @@ int main(void)
     /* initialize the LEDs, USART and key */
     gpio_init();
     usart_init();
+    adc_spi_init();
+    i2c_init();
 
 #ifdef __FIRMWARE_VERSION_DEFINE
     fw_ver = gd32f50x_firmware_version_get();
@@ -97,11 +102,39 @@ int main(void)
     printf("\r\ngd32f50x series firmware version: V%d.%d.%d", (uint8_t)(fw_ver >> 24), (uint8_t)(fw_ver >> 16), (uint8_t)(fw_ver >> 8));
 #endif /* __FIRMWARE_VERSION_DEFINE */
 
-    /* print out the clock frequency of system, AHB, APB1 and APB2 */
-    printf("\r\nCK_SYS is %d", rcu_clock_freq_get(CK_SYS));
-    printf("\r\nCK_AHB is %d", rcu_clock_freq_get(CK_AHB));
-    printf("\r\nCK_APB1 is %d", rcu_clock_freq_get(CK_APB1));
-    printf("\r\nCK_APB2 is %d", rcu_clock_freq_get(CK_APB2));
+    /* ---------------- EEPROM (AT24C04 @ I2C1) 读写 demo ---------------- */
+    {
+        static const char ee_wbuf[] = "Y75_GD32 AT24C04 demo!";
+        uint8_t ee_rbuf[sizeof(ee_wbuf)];
+        at24c04_status_t ee_status;
+        uint16_t ee_len;
+        uint16_t i;
+        uint8_t match = 1U;
+
+        ee_len = (uint16_t)(sizeof(ee_wbuf) - 1U);
+        printf("\r\n==== EEPROM AT24C04 demo ====\r\n");
+        printf("write %u bytes to 0x0000: %s\r\n", (unsigned int)ee_len, ee_wbuf);
+
+        ee_status = at24c04_write(0x0000U, (const uint8_t *)ee_wbuf, ee_len);
+        if(AT24C04_OK == ee_status) {
+            ee_status = at24c04_read(0x0000U, ee_rbuf, ee_len);
+        }
+
+        if(AT24C04_OK == ee_status) {
+            ee_rbuf[ee_len] = '\0';
+            printf("read  %u bytes from 0x0000: ", (unsigned int)ee_len);
+            for(i = 0U; i < ee_len; i++) {
+                printf("%02X ", ee_rbuf[i]);
+                if(ee_rbuf[i] != (uint8_t)ee_wbuf[i]) {
+                    match = 0U;
+                }
+            }
+            printf("\r\nascii: %s\r\n", (char *)ee_rbuf);
+            printf("EEPROM demo %s\r\n", match ? "PASS" : "FAIL(data mismatch)");
+        } else {
+            printf("EEPROM demo FAIL, status=%d\r\n", (int)ee_status);
+        }
+    }
 
     while (1){
         /* 每收到一帧（空闲或满 256 字节）取出来处理，示例：原样回显 */

@@ -408,6 +408,21 @@
               <FileType>1</FileType>
               <FilePath>..\core\Source\usart.c</FilePath>
             </File>
+            <File>
+              <FileName>spi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\spi.c</FilePath>
+            </File>
+            <File>
+              <FileName>i2c.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\i2c.c</FilePath>
+            </File>
+            <File>
+              <FileName>at24c04.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\at24c04.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
