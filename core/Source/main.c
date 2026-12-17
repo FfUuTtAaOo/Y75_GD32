@@ -40,6 +40,125 @@ OF SUCH DAMAGE.
 #include "spi.h"
 #include "i2c.h"
 #include "at24c04.h"
+#include "ad4190.h"
+
+/* ---------------- AD4190 6 通道采集 demo ---------------- */
+#define DEMO_FILTER_WINDOW          30U
+#define DEMO_SAMPLE_INTERVAL_MS     1U
+#define DEMO_PRINT_DIV              100U
+
+typedef struct {
+    float buf[DEMO_FILTER_WINDOW];
+    float sum;
+    uint8_t index;
+    uint8_t initialized;
+} demo_ma_filter_t;
+
+static demo_ma_filter_t g_demo_filter[AD4190_NUM_CHANNELS];
+
+/* 原始码值转 mV：AD4190 双极性输出是二进制补码（0 V 差分 = 0x000000，
+   -1 LSB = 0xFFFFFF），换算口径与 Y75_4190 的 adc_data_calculate() 一致，
+   满量程 ±2500（该刻度已包含 PGA×128 的放大倍率） */
+static float demo_raw_to_mv(uint32_t raw)
+{
+    int32_t code = (int32_t)(raw & 0xFFFFFFU);
+
+    if ((code & 0x800000) != 0) {
+        code -= 0x1000000;
+    }
+
+    return (float)code * (1.0f / 8388608.0f) * (-2500.0f);
+}
+
+/* 30 点滑动平均，逻辑同 Y75_4190 的 FloatFilter */
+static float demo_filter_update(uint8_t ch, float sample)
+{
+    demo_ma_filter_t *f = &g_demo_filter[ch];
+    uint8_t i;
+
+    if(0U == f->initialized) {
+        for(i = 0U; i < DEMO_FILTER_WINDOW; i++) {
+            f->buf[i] = sample;
+        }
+        f->sum = sample * (float)DEMO_FILTER_WINDOW;
+        f->index = 0U;
+        f->initialized = 1U;
+        return sample;
+    }
+
+    f->sum -= f->buf[f->index];
+    f->buf[f->index] = sample;
+    f->sum += sample;
+    f->index++;
+    if(f->index >= DEMO_FILTER_WINDOW) {
+        f->index = 0U;
+    }
+
+    return f->sum / (float)DEMO_FILTER_WINDOW;
+}
+
+/* 最小浮点转字符串，避免依赖 printf 的 %f（microlib/精简 C 库可能不支持） */
+static int demo_fmt_float(char *dst, int max, float v)
+{
+    static const uint32_t pow10[6] = { 1UL, 10UL, 100UL, 1000UL, 10000UL, 100000UL };
+    uint32_t ip, fp;
+    char tmp[12];
+    int n = 0, k = 0, i;
+
+    if(max < 2) {
+        return 0;
+    }
+
+    if(v != v) {
+        static const char nan_txt[] = "NaN";
+        for(i = 0; (nan_txt[i] != '\0') && (n < (max - 1)); i++) {
+            dst[n++] = nan_txt[i];
+        }
+        dst[n] = '\0';
+        return n;
+    }
+
+    if(v < 0.0f) {
+        if(n < (max - 1)) {
+            dst[n++] = '-';
+        }
+        v = -v;
+    }
+
+    ip = (uint32_t)v;
+    fp = (uint32_t)((v - (float)ip) * 1000000.0f + 0.5f);
+    if(fp >= 1000000UL) {
+        ip += 1UL;
+        fp = 0UL;
+    }
+
+    do {
+        tmp[k++] = (char)('0' + (ip % 10UL));
+        ip /= 10UL;
+    } while((ip != 0UL) && (k < (int)sizeof(tmp)));
+
+    while((k > 0) && (n < (max - 1))) {
+        dst[n++] = tmp[--k];
+    }
+    if(n < (max - 1)) {
+        dst[n++] = '.';
+    }
+    for(i = 5; i >= 0; i--) {
+        if(n < (max - 1)) {
+            dst[n++] = (char)('0' + ((fp / pow10[i]) % 10UL));
+        }
+    }
+    dst[n] = '\0';
+    return n;
+}
+
+static int demo_line_append(char *dst, int pos, int cap, const char *s)
+{
+    while((*s != '\0') && (pos < (cap - 1))) {
+        dst[pos++] = *s++;
+    }
+    return pos;
+}
 
 /*!
     \brief      toggle the led every 500ms
@@ -85,8 +204,6 @@ int main(void)
 #ifdef __FIRMWARE_VERSION_DEFINE
     uint32_t fw_ver = 0;
 #endif
-    uint16_t rx_len;
-    static uint8_t rx_frame[USART_RX_BUF_SIZE];
 
     /* configure systick */
     systick_config();
@@ -102,45 +219,59 @@ int main(void)
     printf("\r\ngd32f50x series firmware version: V%d.%d.%d", (uint8_t)(fw_ver >> 24), (uint8_t)(fw_ver >> 16), (uint8_t)(fw_ver >> 8));
 #endif /* __FIRMWARE_VERSION_DEFINE */
 
-    /* ---------------- EEPROM (AT24C04 @ I2C1) 读写 demo ---------------- */
-    {
-        static const char ee_wbuf[] = "Y75_GD32 AT24C04 demo!";
-        uint8_t ee_rbuf[sizeof(ee_wbuf)];
-        at24c04_status_t ee_status;
-        uint16_t ee_len;
-        uint16_t i;
-        uint8_t match = 1U;
+    if(ad4190_init(ADC_SAMPLING_RATE) != 0) {
+        printf("AD4190 FAIL\r\n");
+    } else {
+        printf("AD4190 OK\r\n");
+        /* 上电打印一次各通道 SETUP/MAP 回读，确认配置真的写进了芯片 */
+        ad4190_diag();
+    }
 
-        ee_len = (uint16_t)(sizeof(ee_wbuf) - 1U);
-        printf("\r\n==== EEPROM AT24C04 demo ====\r\n");
-        printf("write %u bytes to 0x0000: %s\r\n", (unsigned int)ee_len, ee_wbuf);
-
-        ee_status = at24c04_write(0x0000U, (const uint8_t *)ee_wbuf, ee_len);
-        if(AT24C04_OK == ee_status) {
-            ee_status = at24c04_read(0x0000U, ee_rbuf, ee_len);
-        }
-
-        if(AT24C04_OK == ee_status) {
-            ee_rbuf[ee_len] = '\0';
-            printf("read  %u bytes from 0x0000: ", (unsigned int)ee_len);
-            for(i = 0U; i < ee_len; i++) {
-                printf("%02X ", ee_rbuf[i]);
-                if(ee_rbuf[i] != (uint8_t)ee_wbuf[i]) {
-                    match = 0U;
-                }
-            }
-            printf("\r\nascii: %s\r\n", (char *)ee_rbuf);
-            printf("EEPROM demo %s\r\n", match ? "PASS" : "FAIL(data mismatch)");
-        } else {
-            printf("EEPROM demo FAIL, status=%d\r\n", (int)ee_status);
+    if(!ad4190_ready()) {
+        while (1) {
         }
     }
 
-    while (1){
-        /* 每收到一帧（空闲或满 256 字节）取出来处理，示例：原样回显 */
-        rx_len = usart_rx_read(rx_frame, sizeof(rx_frame));
-        if(0U != rx_len){
-            usart_send_bytes(rx_frame, rx_len);
+    {
+        uint32_t raw[AD4190_NUM_CHANNELS];
+        float filtered[AD4190_NUM_CHANNELS];
+        char line[128];
+        int pos;
+        uint32_t print_cnt = 0U;
+        uint32_t fail_cnt = 0U;
+        uint8_t i;
+
+        /* 连续读取 6 通道：原始码 -> mV(float) -> 30 点滑动滤波 -> UART 输出 */
+        while (1) {
+            if(0 == ad4190_read6(raw)) {
+                for(i = 0U; i < AD4190_NUM_CHANNELS; i++) {
+                    filtered[i] = demo_filter_update(i, demo_raw_to_mv(raw[i]));
+                }
+
+                print_cnt++;
+                if(print_cnt >= DEMO_PRINT_DIV) {
+                    print_cnt = 0U;
+                    pos = 0;
+                    pos = demo_line_append(line, pos, (int)sizeof(line), "channel: ");
+                    for(i = 0U; i < AD4190_NUM_CHANNELS; i++) {
+                        if(i > 0U) {
+                            pos = demo_line_append(line, pos, (int)sizeof(line), ", ");
+                        }
+                        pos += demo_fmt_float(line + pos, (int)sizeof(line) - pos, filtered[i]);
+                    }
+                    pos = demo_line_append(line, pos, (int)sizeof(line), "\r\n");
+                    usart_send_bytes((const uint8_t *)line, (uint16_t)pos);
+                }
+            } else {
+                fail_cnt++;
+                if(fail_cnt >= DEMO_PRINT_DIV) {
+                    fail_cnt = 0U;
+                    printf("AD4190 read fail\r\n");
+                    ad4190_diag();
+                }
+            }
+
+            delay_1ms(DEMO_SAMPLE_INTERVAL_MS);
         }
     }
 }

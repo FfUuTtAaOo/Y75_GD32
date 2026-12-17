@@ -423,6 +423,16 @@
               <FileType>1</FileType>
               <FilePath>..\core\Source\at24c04.c</FilePath>
             </File>
+            <File>
+              <FileName>AD4170.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\AD4170.c</FilePath>
+            </File>
+            <File>
+              <FileName>ad4190.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\ad4190.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
