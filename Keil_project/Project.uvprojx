@@ -433,6 +433,11 @@
               <FileType>1</FileType>
               <FilePath>..\core\Source\ad4190.c</FilePath>
             </File>
+            <File>
+              <FileName>timer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\core\Source\timer.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

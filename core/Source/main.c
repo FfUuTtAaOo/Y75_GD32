@@ -41,6 +41,7 @@ OF SUCH DAMAGE.
 #include "i2c.h"
 #include "at24c04.h"
 #include "ad4190.h"
+#include "timer.h"
 
 /* ---------------- AD4190 6 通道采集 demo ---------------- */
 #define DEMO_FILTER_WINDOW          30U
@@ -210,6 +211,7 @@ int main(void)
     /* initialize the LEDs, USART and key */
     gpio_init();
     usart_init();
+    timer2_init();
     adc_spi_init();
     i2c_init();
 
@@ -267,7 +269,6 @@ int main(void)
                 if(fail_cnt >= DEMO_PRINT_DIV) {
                     fail_cnt = 0U;
                     printf("AD4190 read fail\r\n");
-                    ad4190_diag();
                 }
             }
 

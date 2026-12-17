@@ -35,6 +35,7 @@ OF SUCH DAMAGE.
 #include "gd32f50x_it.h"
 #include "main.h"
 #include "systick.h"
+#include "timer.h"
 
 #define SRAM_ECC_ERROR_HANDLE(s)    do{}while(1)
 
@@ -190,5 +191,19 @@ void DMA0_Channel4_IRQHandler(void)
 {
     if(RESET != dma_interrupt_flag_get(DMA0, DMA_CH4, DMA_INT_FLAG_FTF)) {
         usart_rx_dma_restart();
+    }
+}
+
+/*!
+    \brief      this function handles TIMER2 interrupt (1kHz tick)
+    \param[in]  none
+    \param[out] none
+    \retval     none
+*/
+void TIMER2_IRQHandler(void)
+{
+    if(RESET != timer_interrupt_flag_get(TIMER2, TIMER_INT_FLAG_UP)) {
+        timer_interrupt_flag_clear(TIMER2, TIMER_INT_FLAG_UP);
+        g_tick_ms++;
     }
 }
